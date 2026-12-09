@@ -17,6 +17,7 @@ import { describeState } from './describeState';
 import { hintsToState } from './hintsToState';
 import { isDataFile } from './isDataFile';
 import { documentImage } from './documentImage';
+import { fileHints } from './fileHints';
 import { isPureHint } from './isPureHint';
 import { splitMessage } from './splitMessage';
 import { stateFacts } from './stateFacts';
@@ -28,6 +29,7 @@ const MAYBE_HINT = /\d|январ|феврал|март|апрел|ма[йя]|и
 const TYPING_MS = 4000;
 const DATA_FILE_TEXT = 'Не принял файл «{name}». Я открываю таблицы и данные: .xlsx, .xls, .csv, .tsv, .txt, .json.';
 const OTHER_NOTE = '\n\n[Система: этот файл не похож на выгрузки 1С для таблицы (продажи или остатки), поэтому открыт для анализа.]';
+const KEPT_TEXT = 'Файлы я не выбросила. Пришли правильный файл (продаж или остатков), он заменит неверный, и я попробую снова.';
 const OPEN_FAILED_TEXT = 'Не получилось открыть файл для анализа. Попробуй ещё раз чуть позже.';
 const BIG_IMAGE_TEXT = 'Картинка больше 5 МБ, я её не вижу. Пришли поменьше или как обычное фото.';
 const PHOTO_ASK = 'Я прислал картинку. Посмотри и коротко скажи, что на ней, и что с этим можно сделать.';
@@ -177,7 +179,8 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
   private async addToTable(ctx: Context, kind: 'sales' | 'stock', file: IncomingFile): Promise<void> {
     const state = this.stateFor(ctx);
     state[kind] = file.buffer;
-    Object.assign(state, await this.findHints(file.caption));
+    // The name of the file gives the period or the date. What the user wrote in the caption wins.
+    Object.assign(state, fileHints({ kind, name: file.name }), await this.findHints(file.caption));
     await ctx.reply(kind === 'sales' ? 'Принял файл продаж.' : 'Принял файл остатков.');
     await this.runIfReady(ctx, state);
   }
@@ -225,11 +228,19 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     await this.runAgent(ctx, state, { chatId: ctx.chat?.id ?? 0, sales, stock, period, stockDate });
   }
 
+  // After a real write, the files and the labels are forgotten, so a new week cannot use the labels of the old one by mistake.
+  private forgetState(state: ChatState): void {
+    state.sales = undefined;
+    state.stock = undefined;
+    state.period = undefined;
+    state.stockDate = undefined;
+  }
+
   private async runAgent(ctx: Context, state: ChatState, input: RunInput): Promise<void> {
     try {
-      await this.sendParts(ctx, await this.agent.runReport(input));
-      state.sales = undefined;
-      state.stock = undefined;
+      const outcome = await this.agent.runReport(input);
+      await this.sendParts(ctx, outcome.written ? outcome.text : `${outcome.text}\n\n${KEPT_TEXT}`);
+      if (outcome.written) this.forgetState(state);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.log.error(`Run failed: ${message}`);

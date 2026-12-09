@@ -40,6 +40,33 @@ describe('xlsx files', () => {
   });
 });
 
+describe('detectKind', () => {
+  it('takes a sales file with a header that has "Итого" as sales, because its rows are sales rows', async () => {
+    const buffer = await makeFile([
+      ['Продажи за период', '', ''],
+      ['Номенклатура', 'Количество', 'Итого'],
+      ['BALINA бочонок, шкіра M1103-BL COFFEE, M1103-BL COFFEE', 12, ''],
+      ['BALINA рюкзак, шкіра 18297 BLACK, 18297 BLACK', 3, ''],
+      ['Итого', 15, ''],
+    ]);
+    assert.equal(detectKind(await loadRows(buffer)), 'sales');
+  });
+
+  it('takes a stock file as stock, also when a product name has a comma', async () => {
+    const buffer = await makeFile([
+      ['Остатки', '', ''],
+      ['Номенклатура', 'Характеристика', 'Итого'],
+      ['BALINA бочонок, шкіра', 'M1103-BL COFFEE', 4],
+      ['BALINA рюкзак, шкіра', '18297 BLACK', 1],
+    ]);
+    assert.equal(detectKind(await loadRows(buffer)), 'stock');
+  });
+
+  it('gives unknown for rows that are neither', async () => {
+    assert.equal(detectKind(await loadRows(await makeFile([['a', 'b'], ['c', 'd']]))), 'unknown');
+  });
+});
+
 describe('parseHints', () => {
   it('finds the period and the date in the style of the sheet', () => {
     assert.deepEqual(parseHints('продажи 21 - 26.10, остатки 27,10'), { period: '21-26,10', stockDate: '27,10' });

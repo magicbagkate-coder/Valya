@@ -1,3 +1,4 @@
+export { AdsSheetService } from './adsSheet.service';
 export { columnLetter } from './columnLetter';
 export type { GridRow, SheetDump } from './gridRow';
 export { SheetModule } from './sheet.module';

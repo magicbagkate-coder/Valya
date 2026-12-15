@@ -10,6 +10,7 @@ import { readKnowledge } from '@/modules/knowledge';
 import { MemoryService } from '@/modules/memory';
 import { clockText } from '@/modules/reminder';
 import { parseHintsJson } from '@/modules/report';
+import { AD_TOOL } from './adTool';
 import { ANALYZE_TOOL } from './analysisTool';
 import { createAnthropic } from './anthropicClient';
 import { buildContext } from './buildContext';
@@ -48,7 +49,7 @@ const PHOTO_NOTE = '[the user sent a picture with this message; it is not in the
 const NO_TABLE = { files: [], note: 'The files of the Google table are not in this request. For the report of the table call analyze_table.' };
 
 // A reply of the code itself: no labels, no reminders, no analysis.
-const NO_ACTIONS = { labels: {}, reminders: [], cancels: [], skipped: 0, analyze: undefined, report: '' };
+const NO_ACTIONS = { labels: {}, reminders: [], cancels: [], skipped: 0, analyze: undefined, report: '', ads: [], adsSkipped: 0 };
 
 const EXTRACT_TEXT = `Extract two labels from a Russian message of a shop employee.
 "period" is the sales period. "stockDate" is the date of the stock (остатки).
@@ -63,7 +64,7 @@ export type ChatInput = { chatId: number; text: string; facts: string; image?: C
 type Request = { system: string; tools: Anthropic.Messages.ToolUnion[]; messages: Anthropic.Messages.MessageParam[] };
 
 // The tools of the code itself. They work at every level.
-const BASE_TOOLS: Anthropic.Messages.ToolUnion[] = [LABEL_TOOL, REMINDER_TOOL, CANCEL_TOOL, ANALYZE_TOOL];
+const BASE_TOOLS: Anthropic.Messages.ToolUnion[] = [LABEL_TOOL, REMINDER_TOOL, CANCEL_TOOL, ANALYZE_TOOL, AD_TOOL];
 
 // From the most to the least. 1) all: base tools, internet, code sandbox. 2) base tools and internet. 3) base tools only.
 const TOOL_LEVELS: Anthropic.Messages.ToolUnion[][] = [[...BASE_TOOLS, WEB_SEARCH_TOOL, CODE_TOOL], [...BASE_TOOLS, WEB_SEARCH_TOOL], BASE_TOOLS];

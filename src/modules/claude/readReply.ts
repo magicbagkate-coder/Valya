@@ -1,8 +1,10 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { ChatReply } from './chatReply';
 
+import { readAdRow } from '@/modules/ads';
 import { readCancelId, readReminder } from '@/modules/reminder';
 import { cleanLabels } from '@/modules/report';
+import { AD_TOOL } from './adTool';
 import { ANALYZE_TOOL } from './analysisTool';
 import { LABEL_TOOL } from './labelTool';
 import { readAnalyzeRequest } from './readAnalyzeRequest';
@@ -27,5 +29,8 @@ export function readReply(content: Anthropic.Messages.ContentBlock[], now: numbe
   });
   const asked = toolInputs(content, ANALYZE_TOOL.name);
   const analyze = asked.length > 0 ? readAnalyzeRequest(asked[0]) : undefined;
-  return { text, labels: Object.assign({}, ...labels), reminders, cancels, skipped: calls.length - reminders.length, analyze, report: '' };
+  const adCalls = toolInputs(content, AD_TOOL.name).map((input) => readAdRow(input));
+  const ads = adCalls.flatMap((call) => (call ? [call] : []));
+  const base = { text, labels: Object.assign({}, ...labels), reminders, cancels, skipped: calls.length - reminders.length };
+  return { ...base, analyze, report: '', ads, adsSkipped: adCalls.length - ads.length };
 }

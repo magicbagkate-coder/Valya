@@ -5,3 +5,4 @@ export { FileService } from './file.service';
 export { contextReport, displayReport } from './fullReport';
 export type { FullReport } from './fullReport';
 export { TableAdvisor } from './tableAdvisor';
+export type { OnecRequest } from './readOnecRequest';

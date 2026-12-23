@@ -1,5 +1,6 @@
 export { buildPlan } from './buildPlan';
 export { checkBefore } from './checkBefore';
+export { checkLive } from './checkLive';
 export { checkWrite } from './checkWrite';
 export type { WrittenRow } from './checkWrite';
 export { cleanLabels } from './cleanLabels';
@@ -10,6 +11,7 @@ export { formatReport } from './formatReport';
 export type { ReportColumns } from './formatReport';
 export { loadRows } from './loadRows';
 export { normalizeArticle } from './normalizeArticle';
+export { ownProducts } from './ownProducts';
 export { parseHints } from './parseHints';
 export type { Hints } from './parseHints';
 export { parseHintsJson } from './parseHintsJson';

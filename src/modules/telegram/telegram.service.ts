@@ -6,7 +6,7 @@ import type { Context } from 'grammy';
 import type { ChatState } from './chatState';
 import type { IncomingFile } from './incomingFile';
 import type { RunInput } from '@/modules/agent';
-import type { ChatImage } from '@/modules/claude';
+import type { ChatImage, OnecRequest } from '@/modules/claude';
 
 import { appEnv } from '@/config/appEnv';
 import { AgentService } from '@/modules/agent';
@@ -31,6 +31,7 @@ const DATA_FILE_TEXT = 'Не принял файл «{name}». Я открыва
 const OTHER_NOTE = '\n\n[Система: этот файл не похож на выгрузки 1С для таблицы (продажи или остатки), поэтому открыт для анализа.]';
 const KEPT_TEXT = 'Файлы я не выбросила. Пришли правильный файл (продаж или остатков), он заменит неверный, и я попробую снова.';
 const OPEN_FAILED_TEXT = 'Не получилось открыть файл для анализа. Попробуй ещё раз чуть позже.';
+const UNCLEAR_DAYS = 'Не поняла, за какие дни взять продажи. Напиши, например: «обнови из 1С за 16-22 декабря».';
 const BIG_IMAGE_TEXT = 'Картинка больше 5 МБ, я её не вижу. Пришли поменьше или как обычное фото.';
 const PHOTO_ASK = 'Я прислал картинку. Посмотри и коротко скажи, что на ней, и что с этим можно сделать.';
 // Claude takes a picture up to 5 MB.
@@ -212,10 +213,31 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     const reply = await this.withTyping(ctx, () => this.claude.talkToUser({ chatId, ...message, facts: stateFacts(state) }));
     if (reply.text) await this.sendParts(ctx, reply.text);
     if (reply.report) await this.sendParts(ctx, reply.report);
+    if (reply.update) {
+      await this.updateFromOnec(ctx, reply.update);
+      return;
+    }
     const labels = hintsToState(reply.labels);
     if (Object.keys(labels).length === 0) return;
     Object.assign(state, labels);
     await this.runIfReady(ctx, state);
+  }
+
+  // The update without files. Reading 1C takes about a minute.
+  private async updateFromOnec(ctx: Context, request: OnecRequest): Promise<void> {
+    if (request.unclear) {
+      await ctx.reply(UNCLEAR_DAYS);
+      return;
+    }
+    await ctx.reply('Беру продажи и остатки из 1С, это около минуты…');
+    try {
+      const outcome = await this.withTyping(ctx, () => this.agent.runOnec({ chatId: ctx.chat?.id ?? 0, range: request.range }));
+      await this.sendParts(ctx, outcome.text);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log.error(`The update from 1C failed: ${message}`);
+      await ctx.reply(`Не получилось обновить из 1С: ${message}. Попробуй позже или пришли файлы продаж и остатков.`);
+    }
   }
 
   private async runIfReady(ctx: Context, state: ChatState): Promise<void> {

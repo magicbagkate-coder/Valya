@@ -5,9 +5,11 @@ import type { TableRow } from './tableRow';
 
 import { buildPlan } from './buildPlan';
 import { checkBefore } from './checkBefore';
+import { checkLive } from './checkLive';
 import { checkWrite } from './checkWrite';
 import { compareOnec } from './compareOnec';
 import { formatReport } from './formatReport';
+import { ownProducts } from './ownProducts';
 import { readStock } from './readStock';
 import { stockTotals } from './stockTotals';
 
@@ -43,7 +45,7 @@ describe('checkWrite', () => {
   it('finds a wrong stock and an extra sale', () => {
     const errors = checkWrite({ plan: testPlan, before: TABLE_ROWS, after: goodRows.map((one) => (one.row === 3 ? { ...one, sales: '7', stock: '5' } : one)) });
     assert.equal(errors.length, 2);
-    assert.match(errors[0] ?? '', /строка 3: остаток в таблице «5», по файлу 0/);
+    assert.match(errors[0] ?? '', /строка 3: остаток в таблице «5», по 1С 0/);
   });
 
   it('finds an empty cell where 0 must be', () => {
@@ -108,5 +110,30 @@ describe('compareOnec', () => {
     assert.match(formatReport({ plan: testPlan, columns: COLUMN_NAMES, checks: { totals, errors: [], onecLines: undefined } }), /^Готово, но с 1С не сверено/);
     const text = formatReport({ plan: testPlan, columns: COLUMN_NAMES, checks: { totals, errors: [], onecLines: ['строка 3'] } });
     assert.match(text, /^Записал и сверил с 1С, посмотри расхождения[\s\S]*Расхождения с 1С \(1\)/);
+  });
+});
+
+describe('the run without files', () => {
+  const places = new Map([['INSTAGRAM', 1200], ['Сайт', 0]]);
+
+  it('keeps the products of the table and of its brands, and counts the rest', () => {
+    const table = Array.from({ length: 5 }, (_empty, index) => ({ row: index + 2, raw: `B${index} RED`, key: `B${index} RED`, oldStock: '1' }));
+    const names = new Map([...table.map((row): [string, string] => [row.key, 'BALINA bag']), ['N1 RED', 'BALINA new'], ['124-01', 'HIMAWARI pack']]);
+    const { own, other } = ownProducts({ table, names, pieces: new Map([['B0 RED', 2], ['N1 RED', 3], ['124-01', 7]]) });
+    assert.deepEqual([[...own], other], [[['B0 RED', 2], ['N1 RED', 3]], 7]);
+  });
+
+  it('stops when a warehouse has nothing or most of the stock is gone', () => {
+    assert.deepEqual(checkLive({ plan: testPlan, table: TABLE_ROWS, places, mayBeEmpty: ['Сайт'] }), []);
+    assert.match(checkLive({ plan: testPlan, table: TABLE_ROWS, places, mayBeEmpty: [] })[0] ?? '', /Сайт/);
+    const full = TABLE_ROWS.map((row) => ({ ...row, oldStock: '5000' }));
+    assert.match(checkLive({ plan: testPlan, table: full, places, mayBeEmpty: ['Сайт'] })[0] ?? '', /упал бы с 10000 до 1200/);
+  });
+
+  it('does not speak about files or a second check with 1C', () => {
+    const text = formatReport({ plan: testPlan, columns: COLUMN_NAMES, checks: { totals: { counted: 1200, declared: undefined, blank: [] }, errors: [], onecLines: [], live: { places, otherSold: 9 } } });
+    assert.match(text, /^Готово, данные взял прямо из 1С\./);
+    assert.match(text, /INSTAGRAM 1200, Сайт 0[\s\S]*Ещё 9 шт\./);
+    assert.doesNotMatch(text, /файл|всё совпадает/i);
   });
 });

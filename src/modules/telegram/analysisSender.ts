@@ -5,11 +5,12 @@ import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import type { FullReport } from '@/modules/claude';
 
 import { appEnv } from '@/config/appEnv';
-import { AnalysisService, dueReportDate } from '@/modules/analysis';
+import { dueReportDate } from '@/modules/analysis';
 import { contextReport, displayReport, TableAdvisor } from '@/modules/claude';
 import { MemoryService } from '@/modules/memory';
 import { clockText } from '@/modules/reminder';
 import { splitMessage } from './splitMessage';
+import { WeeklyData } from './weeklyData';
 
 // How often the bot looks at the clock.
 const TICK_MS = 60_000;
@@ -17,7 +18,7 @@ const TICK_MS = 60_000;
 const STALE_WAIT_MS = 600_000;
 
 /** Sends the analysis of the table, with the conclusions of Claude, to the team chat every Wednesday at 10:00 Kyiv time. Each chat gets it once a day.
- * With old data it asks the team for new files, once a day, and sends the analysis when the data is in the table.
+ * First it takes the last sales week and the stock from 1C. If that does not work and the data is old, it asks the team for new files, once a day, and sends the analysis when the data is in the table.
  */
 @Injectable()
 export class AnalysisSender implements OnModuleInit, OnModuleDestroy {
@@ -30,7 +31,7 @@ export class AnalysisSender implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly advisor: TableAdvisor,
     private readonly memory: MemoryService,
-    private readonly analysis: AnalysisService,
+    private readonly weekly: WeeklyData,
   ) {}
 
   onModuleInit(): void {
@@ -57,6 +58,18 @@ export class AnalysisSender implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  // The write is done here, so a failed message must not stop the analysis.
+  private async sendUpdate(job: { api: Api; chatIds: number[] }, text: string): Promise<void> {
+    for (const chatId of job.chatIds) {
+      try {
+        for (const part of splitMessage(text)) await job.api.sendMessage(chatId, part);
+        this.memory.saveReport(chatId, text);
+      } catch (error) {
+        this.log.warn(`The update report was not sent to chat ${chatId}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+
   private async askForData(job: { api: Api; chatIds: number[]; notice: string; date: string }): Promise<void> {
     this.retryAt = Date.now() + STALE_WAIT_MS;
     for (const chatId of job.chatIds.filter((id) => !this.asked.has(`${id}:${job.date}`))) {
@@ -66,11 +79,12 @@ export class AnalysisSender implements OnModuleInit, OnModuleDestroy {
   }
 
   private async sendReport(job: { api: Api; chatIds: number[]; date: string }): Promise<void> {
-    const notice = await this.analysis.readStaleNotice();
+    const { update, notice, written } = await this.weekly.prepareData(job.chatIds[0] ?? 0);
     if (notice) {
-      await this.askForData({ ...job, notice });
+      await this.askForData({ ...job, notice: [update, notice].filter((part) => part !== '').join('\n\n') });
       return;
     }
+    if (written) await this.sendUpdate(job, update);
     const full = await this.advisor.buildFullReport();
     for (const chatId of job.chatIds) await this.sendToChat({ api: job.api, chatId, full, date: job.date });
   }

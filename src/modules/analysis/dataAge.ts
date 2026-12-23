@@ -13,5 +13,5 @@ export function staleNotice(headers: string[], today: number): string {
   const day = labelRange(header.replace(STOCK_WORD, '').trim(), today)?.to;
   if (day !== undefined && today - day <= MAX_AGE_DAYS) return '';
   const last = day === undefined ? 'дату остатков в таблице прочитать не получилось' : `последние остатки в таблице на ${dayText(day)}`;
-  return `⛔ Анализ не делаю: нет свежих данных за последние ${MAX_AGE_DAYS} дня (${last}). Пришлите свежие файлы продаж и остатков из 1С, и после записи в таблицу я сделаю анализ.`;
+  return `⛔ Анализ не делаю: нет свежих данных за последние ${MAX_AGE_DAYS} дня (${last}). Напишите «обнови из 1С» или пришлите свежие файлы продаж и остатков, и после записи в таблицу я сделаю анализ.`;
 }

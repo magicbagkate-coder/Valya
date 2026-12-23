@@ -20,6 +20,7 @@ import { CODE_TOOL } from './codeTool';
 import { FILES_BETA } from './filesBeta';
 import { LABEL_TOOL } from './labelTool';
 import { MODEL_NAME } from './modelName';
+import { ONEC_TOOL } from './onecTool';
 import { pickRecent } from './pickRecent';
 import { readReply } from './readReply';
 import { CANCEL_TOOL, REMINDER_TOOL } from './reminderTool';
@@ -49,7 +50,7 @@ const PHOTO_NOTE = '[the user sent a picture with this message; it is not in the
 const NO_TABLE = { files: [], note: 'The files of the Google table are not in this request. For the report of the table call analyze_table.' };
 
 // A reply of the code itself: no labels, no reminders, no analysis.
-const NO_ACTIONS = { labels: {}, reminders: [], cancels: [], skipped: 0, analyze: undefined, report: '', ads: [], adsSkipped: 0 };
+const NO_ACTIONS = { labels: {}, reminders: [], cancels: [], skipped: 0, analyze: undefined, report: '', ads: [], adsSkipped: 0, update: undefined };
 
 const EXTRACT_TEXT = `Extract two labels from a Russian message of a shop employee.
 "period" is the sales period. "stockDate" is the date of the stock (остатки).
@@ -64,7 +65,7 @@ export type ChatInput = { chatId: number; text: string; facts: string; image?: C
 type Request = { system: string; tools: Anthropic.Messages.ToolUnion[]; messages: Anthropic.Messages.MessageParam[] };
 
 // The tools of the code itself. They work at every level.
-const BASE_TOOLS: Anthropic.Messages.ToolUnion[] = [LABEL_TOOL, REMINDER_TOOL, CANCEL_TOOL, ANALYZE_TOOL, AD_TOOL];
+const BASE_TOOLS: Anthropic.Messages.ToolUnion[] = [LABEL_TOOL, REMINDER_TOOL, CANCEL_TOOL, ANALYZE_TOOL, AD_TOOL, ONEC_TOOL];
 
 // From the most to the least. 1) all: base tools, internet, code sandbox. 2) base tools and internet. 3) base tools only.
 const TOOL_LEVELS: Anthropic.Messages.ToolUnion[][] = [[...BASE_TOOLS, WEB_SEARCH_TOOL, CODE_TOOL], [...BASE_TOOLS, WEB_SEARCH_TOOL], BASE_TOOLS];
@@ -79,7 +80,8 @@ function turnNote(reply: ChatReply): string {
     .join(', ');
   const note = saved ? `[saved: ${saved}]` : '';
   const sent = reply.report ? '[the code sent the table analysis to the chat]' : '';
-  return [reply.text, note, sent].filter((part) => part !== '').join('\n') || '(no answer)';
+  const update = reply.update ? '[the code started the update of the table from 1C]' : '';
+  return [reply.text, note, sent, update].filter((part) => part !== '').join('\n') || '(no answer)';
 }
 
 /** The AI of the bot. It chats, analyzes data files with code, searches the web, and reads periods. It never touches the sheet. */

@@ -8,6 +8,8 @@ import { AD_TOOL } from './adTool';
 import { ANALYZE_TOOL } from './analysisTool';
 import { LABEL_TOOL } from './labelTool';
 import { readAnalyzeRequest } from './readAnalyzeRequest';
+import { ONEC_TOOL } from './onecTool';
+import { readOnecRequest } from './readOnecRequest';
 import { CANCEL_TOOL, REMINDER_TOOL } from './reminderTool';
 
 function toolInputs(content: Anthropic.Messages.ContentBlock[], toolName: string): unknown[] {
@@ -31,6 +33,7 @@ export function readReply(content: Anthropic.Messages.ContentBlock[], now: numbe
   const analyze = asked.length > 0 ? readAnalyzeRequest(asked[0]) : undefined;
   const adCalls = toolInputs(content, AD_TOOL.name).map((input) => readAdRow(input));
   const ads = adCalls.flatMap((call) => (call ? [call] : []));
+  const update = toolInputs(content, ONEC_TOOL.name).map((input) => readOnecRequest(input))[0];
   const base = { text, labels: Object.assign({}, ...labels), reminders, cancels, skipped: calls.length - reminders.length };
-  return { ...base, analyze, report: '', ads, adsSkipped: adCalls.length - ads.length };
+  return { ...base, analyze, report: '', ads, adsSkipped: adCalls.length - ads.length, update };
 }

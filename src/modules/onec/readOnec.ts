@@ -1,7 +1,7 @@
 import { normalizeArticle } from '@/modules/report';
 
 /** One page of an answer of the 1C service. */
-export type OnecPage = { pages: number; items: unknown[] };
+export type OnecPage = { pages: number; total: number; items: unknown[] };
 
 const fieldOf = (value: unknown, name: string): unknown => (typeof value === 'object' && value !== null ? Reflect.get(value, name) : undefined);
 
@@ -19,8 +19,9 @@ function addPieces(target: Map<string, number>, article: unknown, quantity: unkn
 /** Reads a page. An answer without the list "items" is an error, so a changed service never looks like an empty stock. */
 export function readPage(answer: unknown): OnecPage {
   const pages = fieldOf(answer, 'pages');
-  if (typeof pages !== 'number' || !Array.isArray(fieldOf(answer, 'items'))) throw new Error('1C gave an answer without items.');
-  return { pages, items: listOf(answer, 'items') };
+  const total = fieldOf(answer, 'total');
+  if (typeof pages !== 'number' || typeof total !== 'number' || !Array.isArray(fieldOf(answer, 'items'))) throw new Error('1C gave an answer without items.');
+  return { pages, total, items: listOf(answer, 'items') };
 }
 
 /** Adds up the stock of each article over the given warehouses. */
@@ -42,4 +43,20 @@ export function sumSales(sales: unknown[], returns: unknown[]): Map<string, numb
     addPieces(sold, fieldOf(line, 'article'), typeof quantity === 'number' ? -quantity : undefined);
   }
   return sold;
+}
+
+/** The pieces of each warehouse of the list. A warehouse that is not in the answer has 0. Items without an article count too. */
+export function placeTotals(items: unknown[], warehouses: string[]): Map<string, number> {
+  const totals = new Map(warehouses.map((name) => [name, 0]));
+  for (const place of items.flatMap((item) => listOf(item, 'stock_by_warehouse'))) {
+    const name = String(fieldOf(place, 'warehouse'));
+    const quantity = fieldOf(place, 'qty');
+    if (totals.has(name) && typeof quantity === 'number') totals.set(name, (totals.get(name) ?? 0) + quantity);
+  }
+  return totals;
+}
+
+/** The name of each article. The first word is the brand. */
+export function articleNames(items: unknown[]): Map<string, string> {
+  return new Map(items.map((item) => [normalizeArticle(String(fieldOf(item, 'article') ?? '')), String(fieldOf(item, 'name') ?? '')] as const).filter(([article]) => article !== ''));
 }

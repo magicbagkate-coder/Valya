@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 
 import { clockDay, dayText, labelRange, parseIsoDay, reelDay, toDay } from './dates';
 import { resolveWindow } from './resolveWindow';
+import { lastSalesWeek, overlapsLast, rangeLabel } from './salesWeek';
 
 const dayOf = (year: number, month: number, day: number): number | undefined => toDay({ year, month, day });
 const TEST_DAY = dayOf(2026, 11, 18) ?? 0;
@@ -58,5 +59,22 @@ describe('resolveWindow', () => {
     assert.throws(() => resolveWindow({ period: { from: '2026-11-20', to: '' }, today: TEST_DAY }), /позже/);
     assert.throws(() => resolveWindow({ period: { from: '2026-11-18', to: '2026-11-10' }, today: TEST_DAY }), /позже/);
     assert.throws(() => resolveWindow({ period: { from: '2020-01-01', to: '' }, today: TEST_DAY }), /слишком много/);
+  });
+});
+
+describe('salesWeek', () => {
+  const dayOf = (text: string): number => parseIsoDay(text) ?? 0;
+
+  it('gives the last full week from Wednesday to Tuesday', () => {
+    const labels = ['2026-12-23', '2026-12-25', '2026-12-29', '2026-12-30', '2027-01-06'].map((text) => rangeLabel(lastSalesWeek(dayOf(text))));
+    assert.deepEqual(labels, ['16-22,12', '16-22,12', '16-22,12', '23-29,12', '30,12-05,01']);
+  });
+
+  it('finds days that the last column already has', () => {
+    const today = dayOf('2026-12-30');
+    const range = lastSalesWeek(today);
+    assert.equal(overlapsLast({ header: '16-22,12', range, today }), false);
+    assert.equal(overlapsLast({ header: '23-29,12', range, today }), false);
+    assert.equal(overlapsLast({ header: '16-23,12', range, today }), true);
   });
 });

@@ -39,6 +39,9 @@ export function dayText(day: number): string {
   return `${String(date.getUTCDate()).padStart(2, '0')}.${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
+/** Writes a day as "2026-11-18". */
+export const isoDay = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
+
 /** How many days the range has. */
 export const rangeLength = (range: DayRange): number => range.to - range.from + 1;
 

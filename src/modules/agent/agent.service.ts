@@ -1,77 +1,52 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 
-import type { PlanResult, ReportColumns, TableRow } from '@/modules/report';
+import type { RunInput } from './fileRun';
+import type { OnecInput } from './onecRun';
+import type { RunOutcome } from './runOutcome';
 
 import { MemoryService } from '@/modules/memory';
-import { buildPlan, checkBefore, checkWrite, formatReport, loadRows, readSales, readStock, stockTotals } from '@/modules/report';
-import { SheetService } from '@/modules/sheet';
-import { OnecChecker } from './onecChecker';
+import { FileRun } from './fileRun';
+import { OnecRun } from './onecRun';
+import { notWritten } from './runOutcome';
 
-/** The two 1C files and the labels that the user gave. */
-export type RunInput = { chatId: number; sales: Buffer; stock: Buffer; period: string; stockDate: string };
+const BUSY_TEXT = 'Сейчас идёт другая запись в таблицу. Повтори через минуту.';
 
-/** What the run says to the user, and if it really wrote to the table. If it did not, the bot keeps the files so that one wrong file can be replaced. */
-export type RunOutcome = { text: string; written: boolean };
-
-const BUSY_TEXT = 'Сейчас идёт другая запись в таблицу. Пришли файлы ещё раз через минуту.';
-const EMPTY_TEXT = 'Не нашёл строк с артикулами в файле {name}. Проверь, что это нужный файл. Ничего не записал.';
-const STOP_TEXT = '⛔ Проверка до записи не прошла, в таблицу ничего не записал:';
-
-
-const notWritten = (text: string): RunOutcome => ({ text, written: false });
-
-/** Runs the whole job: read the files, read the sheet, build the plan, check that everything adds up, write it, read the sheet again to check it, compare it with 1C, and return the report text. */
+/** Writes the sales and the stock to the sheet, from two files or directly from 1C. One run at a time. */
 @Injectable()
 export class AgentService {
-  private readonly log = new Logger('Agent');
   private busy = false;
 
   constructor(
-    private readonly sheet: SheetService,
+    private readonly files: FileRun,
+    private readonly live: OnecRun,
     private readonly memory: MemoryService,
-    private readonly onec: OnecChecker,
   ) {}
 
-  /** Writes the sales and the stock to the sheet. One run at a time. */
-  async runReport(input: RunInput): Promise<RunOutcome> {
+  private async runAlone(chatId: number, task: () => Promise<RunOutcome>): Promise<RunOutcome> {
     if (this.busy) return notWritten(BUSY_TEXT);
     this.busy = true;
     try {
-      return await this.runOnce(input);
+      const outcome = await task();
+      // Only a real report is kept for the chat, not a refusal.
+      if (outcome.written) this.memory.saveReport(chatId, outcome.text);
+      return outcome;
     } finally {
       this.busy = false;
     }
   }
 
-  // The numbers are already in the sheet here, so a failed check must not look like a failed write.
-  private async findErrors(job: { plan: PlanResult; before: TableRow[]; columns: ReportColumns }): Promise<string[] | undefined> {
-    try {
-      const errors = checkWrite({ plan: job.plan, before: job.before, after: await this.sheet.readWritten(job.columns) });
-      if (errors.length > 0) this.log.warn(`The check after the write found ${errors.length} errors, the first: ${errors[0]}`);
-      return errors;
-    } catch (error) {
-      this.log.error(`The check after the write failed: ${error instanceof Error ? error.message : String(error)}`);
-      return undefined;
-    }
+  /** Writes the numbers of the two files. */
+  async runReport(input: RunInput): Promise<RunOutcome> {
+    return this.runAlone(input.chatId, () => this.files.runFiles(input));
   }
 
-  private async runOnce(input: RunInput): Promise<RunOutcome> {
-    const sales = readSales(await loadRows(input.sales));
-    const stockRows = await loadRows(input.stock);
-    const stock = readStock(stockRows);
-    if (sales.size === 0) return notWritten(EMPTY_TEXT.replace('{name}', 'продаж'));
-    if (stock.size === 0) return notWritten(EMPTY_TEXT.replace('{name}', 'остатков'));
-    const snapshot = await this.sheet.readSnapshot();
-    const plan = buildPlan({ table: snapshot.table, sales, stock });
-    const totals = stockTotals(stockRows);
-    const stops = checkBefore({ plan, sales, stock, totals });
-    if (stops.length > 0) return notWritten([STOP_TEXT, ...stops.map((line) => `• ${line}`)].join('\n'));
-    const columns = await this.sheet.writePlan(snapshot, plan, { period: input.period, stockDate: input.stockDate });
-    const errors = await this.findErrors({ plan, before: snapshot.table, columns });
-    const onecLines = await this.onec.findDifferences({ plan, table: snapshot.table, period: input.period, stockDate: input.stockDate });
-    const report = formatReport({ plan, columns, checks: { totals, errors, onecLines } });
-    // Only a real report is kept for the chat, not a refusal.
-    this.memory.saveReport(input.chatId, report);
-    return { text: report, written: true };
+  /** Writes the numbers that 1C has. No files are necessary. */
+  async runOnec(input: OnecInput): Promise<RunOutcome> {
+    return this.runAlone(input.chatId, () => this.live.runLive(input.range));
+  }
+
+  /** Tells if the sheet already has the data of today, so that the weekly run does not write it again. */
+  async isFresh(): Promise<boolean> {
+    return this.live.isFresh();
   }
 }

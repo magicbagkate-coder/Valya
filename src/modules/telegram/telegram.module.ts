@@ -8,9 +8,10 @@ import { ReminderModule } from '@/modules/reminder';
 import { AnalysisSender } from './analysisSender';
 import { ReminderSender } from './reminderSender';
 import { TelegramService } from './telegram.service';
+import { WeeklyData } from './weeklyData';
 
 @Module({
   imports: [AgentModule, AnalysisModule, ClaudeModule, MemoryModule, ReminderModule],
-  providers: [TelegramService, ReminderSender, AnalysisSender],
+  providers: [TelegramService, ReminderSender, AnalysisSender, WeeklyData],
 })
 export class TelegramModule {}

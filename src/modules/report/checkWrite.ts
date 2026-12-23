@@ -11,7 +11,7 @@ const sameNumber = (cell: string, wanted: number): boolean => cell.trim() !== ''
 function columnErrors(name: 'продажи' | 'остаток', writes: Map<number, number>, cells: Map<number, string>): string[] {
   return [...writes].flatMap(([row, wanted]) => {
     const cell = cells.get(row) ?? '';
-    return sameNumber(cell, wanted) ? [] : [`строка ${row}: ${name} в таблице «${cell}», по файлу ${wanted}`];
+    return sameNumber(cell, wanted) ? [] : [`строка ${row}: ${name} в таблице «${cell}», по 1С ${wanted}`];
   });
 }
 
@@ -23,11 +23,11 @@ export function checkWrite(input: CheckInput): string[] {
   const { plan, before, after } = input;
   const texts = new Map(after.map((one) => [one.row, one.raw]));
   const moved = before.filter((one) => (texts.get(one.row) ?? '') !== one.raw);
-  if (moved.length > 0) return [`строки таблицы сдвинулись во время записи (первая — ${moved[0]?.row}). Пришли оба файла ещё раз`];
+  if (moved.length > 0) return [`строки таблицы сдвинулись во время записи (первая — ${moved[0]?.row}). Повтори запись`];
   const extra = after.filter((one) => one.sales.trim() !== '' && !plan.salesWrites.has(one.row));
   return [
     ...columnErrors('продажи', plan.salesWrites, new Map(after.map((one) => [one.row, one.sales]))),
     ...columnErrors('остаток', plan.stockWrites, new Map(after.map((one) => [one.row, one.stock]))),
-    ...extra.map((one) => `строка ${one.row}: в продажах стоит «${one.sales}», в файле продаж этого нет`),
+    ...extra.map((one) => `строка ${one.row}: в продажах стоит «${one.sales}», в 1С такой продажи нет`),
   ];
 }

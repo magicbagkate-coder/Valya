@@ -41,4 +41,5 @@ export const appEnv = {
   knowledgeDir: readText('KNOWLEDGE_DIR') ?? './knowledge',
   allowedIds: readIds(),
   analysisChatIds: readChatIds(),
+  onec: { url: readText('ONEC_URL'), login: readText('ONEC_LOGIN'), password: readText('ONEC_PASSWORD') },
 };

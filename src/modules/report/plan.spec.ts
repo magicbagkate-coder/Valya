@@ -20,7 +20,7 @@ describe('buildPlan sales', () => {
     const table = [rowOf(2, 'M1103-1P COFFEE')];
     const plan = buildPlan({ table, sales: mapOf([['M1103 COFFEE', 5]]), stock: mapOf([]) });
     assert.equal(plan.salesWrites.size, 0);
-    assert.equal(plan.salesMissing, 1);
+    assert.deepEqual(plan.lostSales, [{ article: 'M1103 COFFEE', quantity: 5 }]);
   });
 
   it('writes sales only to the first row of a duplicate and stock to each row', () => {
@@ -64,16 +64,23 @@ describe('buildPlan stock', () => {
     assert.equal(plan.untouched[0]?.old, '5');
   });
 
-  it('leaves a markdown row that has no stock line', () => {
-    const plan = buildPlan({ table: [rowOf(2, 'B200 BLACK_УЦІНКА', '1')], sales: mapOf([]), stock: mapOf([['A100 BLACK', 1]]) });
-    assert.equal(plan.stockWrites.size, 0);
-    assert.equal(plan.zeroed.length, 0);
+  it('writes 0 to a markdown row that has no stock line', () => {
+    const plan = buildPlan({ table: [rowOf(2, 'B200 BLACK_УЦІНКА', '1')], sales: mapOf([]), stock: mapOf([['B200 BLACK', 1]]) });
+    assert.equal(plan.stockWrites.get(2), 0);
   });
 
-  it('leaves a row with a possible typo in the stock article', () => {
+  it('writes 0 and lists a possible typo in the stock article', () => {
     const plan = buildPlan({ table: [rowOf(2, 'C0944H--F COFFE', '2')], sales: mapOf([]), stock: mapOf([['C0944-F COFFE', 1]]) });
-    assert.equal(plan.stockWrites.size, 0);
-    assert.match(plan.untouched[0]?.reason ?? '', /похожий/);
+    assert.equal(plan.stockWrites.get(2), 0);
+    assert.deepEqual(plan.doubts.map((one) => [one.similar, one.quantity]), [['C0944-F COFFE', 1]]);
+  });
+
+  it('never keeps the old stock of a sold out product because of another model', () => {
+    const table = [rowOf(2, 'Y2876 COFFEE', '4'), rowOf(3, '605 BLACK', '1')];
+    const plan = buildPlan({ table, sales: mapOf([['Y2876 COFFEE', 4]]), stock: mapOf([['Y2817 COFFEE', 2], ['20 BLACK', 7]]) });
+    assert.deepEqual([...plan.stockWrites], [[2, 0], [3, 0]]);
+    assert.equal(plan.doubts.length, 0);
+    assert.deepEqual(plan.zeroed.map((one) => [one.row, one.old, one.sold]), [[2, 4, 4], [3, 1, 0]]);
   });
 
   it('does not call a neighbor article a typo if it has its own row', () => {

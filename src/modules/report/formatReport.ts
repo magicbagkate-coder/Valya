@@ -1,6 +1,7 @@
-import type { PlanResult } from './planResult';
+import type { PlanResult, ZeroedRow } from './planResult';
+import type { StockTotals } from './stockTotals';
 
-const MAX_LINES = 40;
+const MAX_LINES = 80;
 
 /** The column names and letters that the report shows. */
 export type ReportColumns = {
@@ -10,6 +11,11 @@ export type ReportColumns = {
   stockColumn: string;
   inserted: boolean;
 };
+
+/** The checks: the control sum of the stock file, the errors of the sheet after the write, and the differences with 1C (nothing if the sheet or 1C could not be read). */
+export type ReportChecks = { totals: StockTotals; errors: string[] | undefined; onecLines: string[] | undefined };
+
+type ReportInput = { plan: PlanResult; columns: ReportColumns; checks: ReportChecks };
 
 function buildSection(title: string, lines: string[]): string {
   if (lines.length === 0) return `${title}: нет.`;
@@ -25,20 +31,59 @@ function untouchedLines(plan: PlanResult, columns: ReportColumns): string[] {
   });
 }
 
+function fileLine(totals: StockTotals): string {
+  if (totals.declared === undefined) return 'ℹ️ В файле остатков нет строки «Итого», сумму файла сверить не с чем.';
+  return `✅ Файл остатков прочитан полностью: ${totals.counted} шт., как в «Итого».`;
+}
+
+function salesLine(plan: PlanResult): string {
+  const lost = plan.lostSales.reduce((sum, one) => sum + one.quantity, 0);
+  return `✅ Продажи сходятся: в файле ${plan.salesTotal + lost} шт. = в таблицу ${plan.salesTotal} + без строки в таблице ${lost}.`;
+}
+
+function sheetLine(plan: PlanResult, errors: string[] | undefined): string {
+  if (!errors) return '⚠️ Записал, но не смог перечитать таблицу для проверки. Посмотри её глазами.';
+  if (errors.length > 0) return buildSection('⚠️ После записи нашёл ошибки', errors.map((line) => `• ${line}`));
+  return `✅ Таблицу перечитал: все ${plan.salesWrites.size + plan.stockWrites.size} ячеек совпадают с файлами 1С.`;
+}
+
+function onecLine(lines: string[] | undefined): string {
+  if (!lines) return '⚠️ 1С не ответила, сверить с ней не получилось.';
+  return lines.length === 0 ? '✅ С 1С всё совпадает.' : `⚠️ С 1С расходится строк: ${lines.length}. Список ниже, таблицу по нему я не менял.`;
+}
+
+function headLine({ errors, onecLines }: ReportChecks): string {
+  if (errors?.length !== 0) return 'Записал, но нужна проверка.';
+  if (!onecLines) return 'Готово, но с 1С не сверено.';
+  return onecLines.length === 0 ? 'Готово, сверено с 1С.' : 'Записал и сверил с 1С, посмотри расхождения.';
+}
+
+// A stock that fell more than the sales explain goes first, because a person must look at it.
+function zeroedLines(zeroed: ZeroedRow[]): string[] {
+  const lineOf = (one: ZeroedRow): string => `строка ${one.row} — ${one.text} — было ${one.old}, продано ${one.sold}`;
+  const strange = zeroed.filter((one) => one.old > one.sold);
+  const normal = zeroed.filter((one) => one.old <= one.sold);
+  return [...strange.map((one) => `• ⚠️ ${lineOf(one)}`), ...normal.map((one) => `• ${lineOf(one)}`)];
+}
+
 /** Writes the final message for the user. The tone is short and the lists are by point. */
-export function formatReport(plan: PlanResult, columns: ReportColumns): string {
+export function formatReport({ plan, columns, checks }: ReportInput): string {
   const head = [
-    'Готово, проверь.',
+    headLine(checks),
     `Продажи, колонка «${columns.salesHeader}» (${columns.salesColumn}): ${plan.salesWrites.size} строк, всего ${plan.salesTotal} шт.`,
     `Остатки, колонка «${columns.stockHeader}» (${columns.stockColumn}): ${plan.stockWrites.size} строк, сумма ${plan.stockTotal}.`,
   ];
   if (columns.inserted) head.push('Колонку новой недели вставил перед остатками.');
-  const zeroed = plan.zeroed.map((one) => `• строка ${one.row} — ${one.text} — было ${one.old}`);
+  const doubts = plan.doubts.map((one) => `• строка ${one.row} — ${one.text} — было ${one.old || 'пусто'}, в файле есть «${one.similar}», ${one.quantity} шт.`);
   return [
     head.join('\n'),
-    buildSection('Не внёс, нужно проверить', untouchedLines(plan, columns)),
-    buildSection('Остаток стал 0, хотя был больше нуля', zeroed),
+    ['Проверка до записи:', fileLine(checks.totals), salesLine(plan), 'Проверка после записи:', sheetLine(plan, checks.errors), onecLine(checks.onecLines)].join('\n'),
+    ...(checks.onecLines?.length ? [buildSection('Расхождения с 1С', checks.onecLines.map((line) => `• ${line}`))] : []),
+    buildSection('Поставил 0, но похоже на опечатку в артикуле', doubts),
+    buildSection('Проданы, но строки в таблице нет', plan.lostSales.map((one) => `• ${one.article} — ${one.quantity} шт.`)),
+    buildSection('Не тронул', untouchedLines(plan, columns)),
+    buildSection('Остаток стал 0 (⚠️ — продажами не объясняется)', zeroedLines(plan.zeroed)),
     buildSection('Дубли артикулов', plan.duplicates.map((line) => `• ${line}`)),
-    `Нет в таблице, не внесено: продажи ${plan.salesMissing} арт., остатки ${plan.stockMissing} арт.`,
+    `Остатки без строки в таблице: ${plan.stockMissing} арт.`,
   ].join('\n\n');
 }

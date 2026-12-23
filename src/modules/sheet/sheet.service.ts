@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import type { PlanResult, ReportColumns, TableRow } from '@/modules/report';
+import type { PlanResult, ReportColumns, TableRow, WrittenRow } from '@/modules/report';
 import type { GridRow, SheetDump } from './gridRow';
 import type { SheetSnapshot } from './sheetSnapshot';
 
@@ -87,6 +87,15 @@ export class SheetService {
     if (stockIndex < 1) throw new Error('The header row has no column that starts with "остаток".');
     const table = await this.readTable(spreadsheetId, stockIndex);
     return { sheetId, headers, stockIndex, table };
+  }
+
+  /** Reads the article column and the two written columns again, for the check after the write. It changes nothing. */
+  async readWritten(columns: ReportColumns): Promise<WrittenRow[]> {
+    const ranges = [ARTICLE_COLUMN, columns.salesColumn, columns.stockColumn].map((letter) => `'${SHEET_TITLE}'!${letter}${FIRST_DATA_ROW}:${letter}`);
+    const response = await this.client.spreadsheets.values.batchGet({ spreadsheetId: this.requireSheetId(), ranges });
+    const [articles = [], sales = [], stocks = []] = (response.data.valueRanges ?? []).map((one) => (one.values ?? []).map((cells: unknown[]) => String(cells[0] ?? '')));
+    const count = Math.max(articles.length, sales.length, stocks.length);
+    return Array.from({ length: count }, (_empty, index) => ({ row: index + FIRST_DATA_ROW, raw: articles[index] ?? '', sales: sales[index] ?? '', stock: stocks[index] ?? '' }));
   }
 
   private async insertWeekColumn(spreadsheetId: string, snapshot: SheetSnapshot): Promise<void> {

@@ -66,7 +66,8 @@ HOW THE CODE WORKS (use it to explain the report)
 - The code finds the article in column D of the sheet. An exact match wins. A row also matches if its text starts with the article and a space, "-", "_" or "(" follows (the notes such as "-20% ТЕЛЕГРАМ", "2 РИЛСА" are fine).
 - A markdown item (УЦІНКА / УЦЕНКА) is a different item from the same article without the mark. The code does not match them and lists the row.
 - An article that is not in the sheet is skipped without a question. It means the team has not added it yet.
-- A typo or a similar article is never guessed. The code leaves the cell and lists it with the old value.
+- The stock file has only items with a stock above 0, so an article that is not in the file gets the stock 0; an old number never stays under a new date. A typo or a similar article is never guessed: the code writes 0 and lists the row with the similar article, and a person decides.
+- The code checks twice. Before the write: the sum of the stock file against its row "Итого", and every sold piece has a place; if it does not add up, nothing is written. After the write it reads the table again and compares each cell with the 1C files. Then it compares each row with the 1C program itself (sales of the period without returns, stock on the stock date) and lists the differences; it never changes the table by 1C, a person decides. You cannot ask 1C yourself. The report says the result.
 - If an article is in several rows, sales go to the first row only and stock goes to every row.
 - A row that is not an article (text such as "РИЛС КАЖДЫЙ ДЕНЬ") is never changed.
 - Stock becomes 0 only in a sure case. Such rows are listed when the old stock was above zero.

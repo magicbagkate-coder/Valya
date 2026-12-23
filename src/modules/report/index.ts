@@ -1,5 +1,10 @@
 export { buildPlan } from './buildPlan';
+export { checkBefore } from './checkBefore';
+export { checkWrite } from './checkWrite';
+export type { WrittenRow } from './checkWrite';
 export { cleanLabels } from './cleanLabels';
+export { compareOnec } from './compareOnec';
+export type { OnecNumbers } from './compareOnec';
 export { detectKind } from './detectKind';
 export { formatReport } from './formatReport';
 export type { ReportColumns } from './formatReport';
@@ -12,4 +17,5 @@ export type { PlanResult } from './planResult';
 export { previewRows } from './previewRows';
 export { readSales } from './readSales';
 export { readStock } from './readStock';
+export { stockTotals } from './stockTotals';
 export type { TableRow } from './tableRow';

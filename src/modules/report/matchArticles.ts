@@ -4,8 +4,8 @@ import { isMarkdown } from './isMarkdown';
 
 const NEXT_CHARS = new Set([' ', '-', '_', '(']);
 
-/** The rows of each article, and the rows that the matcher refuses to use with the reason. */
-export type ArticleMatch = { rows: Map<string, TableRow[]>; blocked: Map<number, string> };
+/** The rows of each article, and the rows that the matcher refuses to use with the reason: "marked" for a markdown mark on one side only, "shared" for several articles. */
+export type ArticleMatch = { rows: Map<string, TableRow[]>; marked: Map<number, string>; shared: Map<number, string> };
 
 function startsWithArticle(key: string, article: string): boolean {
   return key.startsWith(article) && NEXT_CHARS.has(key.charAt(article.length));
@@ -30,7 +30,7 @@ function dropShared(match: ArticleMatch): void {
   }
   for (const [row, articles] of claims) {
     if (articles.length < 2) continue;
-    match.blocked.set(row, `подходит несколько артикулов: ${articles.join(', ')}`);
+    match.shared.set(row, `подходит несколько артикулов: ${articles.join(', ')}`);
     for (const article of articles) removeRow(match.rows, article, row);
   }
 }
@@ -42,12 +42,12 @@ function dropShared(match: ArticleMatch): void {
  */
 export function matchArticles(articles: string[], table: TableRow[]): ArticleMatch {
   const known = new Set(articles);
-  const match: ArticleMatch = { rows: new Map(), blocked: new Map() };
+  const match: ArticleMatch = { rows: new Map(), marked: new Map(), shared: new Map() };
   for (const article of articles) {
     const found = findRows(article, table, known);
     const allowed = found.filter((tableRow) => isMarkdown(tableRow.key) === isMarkdown(article));
     for (const tableRow of found) {
-      if (!allowed.includes(tableRow)) match.blocked.set(tableRow.row, `уценка и обычный артикул не совпадают (${article})`);
+      if (!allowed.includes(tableRow)) match.marked.set(tableRow.row, `уценка и обычный артикул не совпадают (${article})`);
     }
     if (allowed.length > 0) match.rows.set(article, allowed);
   }

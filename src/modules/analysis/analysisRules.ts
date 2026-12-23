@@ -1,4 +1,6 @@
 // The limits of the analysis. They come from the rules of the team.
+/** No analysis if the stock date in the table is more than this number of days old. */
+export const MAX_AGE_DAYS = 3;
 /** A stock above this number is big enough to think about a discount ("остаток больше 5 единиц"). */
 export const STOCK_ABOVE = 5;
 /** Weak sales without a time frame: this number of items or less in the last 2 weeks. With a time frame, the limit grows with the days of sales that are counted. */

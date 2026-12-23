@@ -6,6 +6,7 @@ import type { GridRow } from '@/modules/sheet';
 import { analyzeRows } from './analyzeRows';
 import { buildReelsPlan } from './buildReelsPlan';
 import { findColumns } from './findColumns';
+import { staleNotice } from './dataAge';
 import { formatAnalysis } from './formatAnalysis';
 import { readAnalysisRows } from './readAnalysisRows';
 import { dueReportDate } from './reportTime';
@@ -311,15 +312,28 @@ describe('discount groups and the low stock rule', () => {
 });
 
 describe('dueReportDate', () => {
-  it('is due on Wednesday from 09:00 to 11:59', () => {
-    assert.equal(dueReportDate('2026-11-18 09:00'), '2026-11-18');
-    assert.equal(dueReportDate('2026-11-18 11:59'), '2026-11-18');
+  it('is due on Wednesday from 10:00 to the end of the day', () => {
+    assert.equal(dueReportDate('2026-11-18 10:00'), '2026-11-18');
+    assert.equal(dueReportDate('2026-11-18 23:59'), '2026-11-18');
   });
 
   it('is not due at another time', () => {
-    assert.equal(dueReportDate('2026-11-18 08:59'), undefined);
-    assert.equal(dueReportDate('2026-11-18 12:00'), undefined);
-    assert.equal(dueReportDate('2026-11-19 09:30'), undefined);
+    assert.equal(dueReportDate('2026-11-18 09:59'), undefined);
+    assert.equal(dueReportDate('2026-11-19 10:30'), undefined);
     assert.equal(dueReportDate('not a clock'), undefined);
+  });
+});
+
+describe('staleNotice', () => {
+  // TEST_DAY is 2026-11-18, the header of the test table says "остаток17,11".
+  it('lets the analysis run for data of the last 3 days', () => {
+    assert.equal(staleNotice(HEADER_CELLS, TEST_DAY), '');
+    assert.equal(staleNotice(HEADER_CELLS, TEST_DAY + 2), '');
+  });
+
+  it('refuses older data and a date that cannot be read', () => {
+    assert.match(staleNotice(HEADER_CELLS, TEST_DAY + 3), /на 17\.11/);
+    const noDate = HEADER_CELLS.map((cell) => (cell === 'остаток17,11' ? 'остаток' : cell));
+    assert.match(staleNotice(noDate, TEST_DAY), /прочитать не получилось/);
   });
 });

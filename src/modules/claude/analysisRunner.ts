@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import type { AnalyzeRequest } from './analyzeRequest';
 
+import { StaleDataError } from '@/modules/analysis';
 import { MemoryService } from '@/modules/memory';
 import { contextReport, displayReport } from './fullReport';
 import { TableAdvisor } from './tableAdvisor';
@@ -21,6 +22,7 @@ export class AnalysisRunner {
       this.memory.saveAnalysis({ chatId: job.chatId, text: contextReport(full) });
       return displayReport(full);
     } catch (error) {
+      if (error instanceof StaleDataError) return error.message;
       return `Не получилось проанализировать таблицу: ${error instanceof Error ? error.message : String(error)}`;
     }
   }

@@ -1,10 +1,10 @@
 const CLOCK_FORMAT = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):\d{2}$/;
 const WEDNESDAY_NUMBER = 3;
-// The weekly report is sent on Wednesday at 09:00. If the bot was off at that time, it can still send until 12:00.
-const REPORT_HOUR = 9;
-const WINDOW_HOURS = 3;
+// The weekly report is due on Wednesday from 10:00. The new data often comes later that day, so the bot can send it until midnight.
+const REPORT_HOUR = 10;
+const WINDOW_HOURS = 14;
 
-/** Takes the Kyiv clock ("2026-11-18 09:05"). On Wednesday from 09:00 to 11:59 it gives the date "2026-11-18". At any other time it gives nothing. */
+/** Takes the Kyiv clock ("2026-11-18 09:05"). On Wednesday from 10:00 to 23:59 it gives the date "2026-11-18". At any other time it gives nothing. */
 export function dueReportDate(clock: string): string | undefined {
   const found = CLOCK_FORMAT.exec(clock);
   if (!found) return undefined;
